@@ -232,6 +232,8 @@ function backendDemo() {
       t.ultimoComentario = { texto: c.texto, autorNombre: c.autorNombre, fecha: c.fecha };
     }
   });
+  Object.assign(colDe('tareas').get('t4'), { medicion: 'cantidad', unidad: 'ha', cantidadTotal: 12, cantidadEjecutada: 4.2 });
+  Object.assign(colDe('tareas').get('t5'), { medicion: 'cantidad', unidad: 'plantas', cantidadTotal: 3200, cantidadEjecutada: 0 });
   colDe('tareas').get('t1').descripcion = 'Dejar 3 a 4 ramas madre por planta. Retirar chupones y ramas mal ubicadas. Sellar cortes mayores a 2 cm.';
   return B;
 }
@@ -318,9 +320,17 @@ function tarjeta(t) {
     <div class="tarjeta-titulo">${t.prioridad === 'alta' ? '<span class="prio-alta">ALTA</span>' : ''}${esc(t.titulo)}</div>
     ${meta ? `<div class="tarjeta-meta"><span>${meta}</span></div>` : ''}
     <div class="tarjeta-meta"><span>👤 ${esc(t.responsableNombre || 'Sin responsable')}</span><span class="${atr ? 'rojo-txt' : ''}">📅 ${fmtFecha(t.fechaLimite)}</span></div>
-    ${t.estado === 'finalizada' ? '' : barra(t.avance)}
+    ${t.estado === 'finalizada' ? '' : `${barra(t.avance, false)}<div class="barra-txt">${textoAvance(t)}</div>`}
   </a>`;
 }
+
+const UNIDADES = ['ha', 'plantas', 'árboles', 'hileras', 'cuarteles', 'metros', 'kg', 'litros', 'sacos', 'bins', 'jornadas', 'horas'];
+const porCantidad = t => t.medicion === 'cantidad' && Number(t.cantidadTotal) > 0;
+const fmtNum = n => (Number(n) || 0).toLocaleString('es-CL', { maximumFractionDigits: 2 });
+const pctDe = (hecho, total) => total > 0 ? Math.max(0, Math.min(100, Math.round(hecho / total * 100))) : 0;
+const textoAvance = t => porCantidad(t)
+  ? `${fmtNum(t.cantidadEjecutada)} / ${fmtNum(t.cantidadTotal)} ${esc(t.unidad || '')} · ${Number(t.avance) || 0}%`
+  : `${Number(t.avance) || 0}% avance`;
 
 const listaTarjetas = (lista, vacio = 'No hay tareas') => lista.length ? `<div class="lista">${lista.map(tarjeta).join('')}</div>` : `<div class="caja vacio">${vacio}</div>`;
 
@@ -458,6 +468,7 @@ function vistaDetalle(id) {
         <div><small>Fecha límite</small><b class="${esAtrasada(t) ? 'rojo-txt' : ''}">${fmtFecha(t.fechaLimite)}</b></div>
         <div><small>Cuartel / ubicación</small><b>${esc(t.cuartel || '-')}</b></div>
         <div><small>Prioridad</small><b>${PRIORIDADES[t.prioridad] || '-'}</b></div>
+        <div><small>Medición del avance</small><b>${porCantidad(t) ? `${fmtNum(t.cantidadTotal)} ${esc(t.unidad || '')}` : 'Porcentaje'}</b></div>
         ${ejecInfo}${finInfo}
         <div><small>Creada por</small><b>${esc(t.creadoPor?.nombre || '-')}</b></div>
       </div>
@@ -467,10 +478,20 @@ function vistaDetalle(id) {
     ${!finalizada ? `
     <div class="caja">
       <h2 class="seccion" style="margin-top:0">Registrar avance</h2>
+      ${porCantidad(t) ? `
+      <div class="avance-cant">
+        <div><small>Ejecutado</small><b>${fmtNum(t.cantidadEjecutada)} <span>de ${fmtNum(t.cantidadTotal)} ${esc(t.unidad || '')}</span></b></div>
+        <div class="pct">${Number(t.avance) || 0}%</div>
+      </div>
+      ${barra(t.avance, false)}
+      <div class="ayuda" style="margin-top:4px">Faltan ${fmtNum(Math.max(0, (Number(t.cantidadTotal) || 0) - (Number(t.cantidadEjecutada) || 0)))} ${esc(t.unidad || '')}</div>
+      <label class="campo" style="margin-top:10px"><span>Cantidad realizada en este avance (${esc(t.unidad || '')})</span>
+        <input type="number" id="avance-cant" inputmode="decimal" step="any" placeholder="Ej: 25"></label>
+      <p class="ayuda" style="margin-top:-6px">Se suma a lo ya ejecutado. Para corregir un error ingresa un número negativo.</p>` : `
       <div class="avance-ctl">
         <input type="range" id="avance-rango" min="0" max="100" step="5" value="${Number(t.avance) || 0}" data-action-input="rango">
         <output id="avance-out">${Number(t.avance) || 0}%</output>
-      </div>
+      </div>`}
       <label class="campo" style="margin-top:8px"><span>Nota del avance (opcional)</span><input type="text" id="avance-nota" placeholder="Ej: terminados cuarteles 1 y 2"></label>
       <button class="btn azul bloque" data-action="avance">Guardar avance</button>
     </div>` : ''}
@@ -497,6 +518,7 @@ function vistaFormulario(id) {
   if (editando && !t) return `<a class="volver" href="#/tareas">${IC.volver} Tareas</a><div class="caja vacio">Cargando...</div>`;
   if (editando && t.estado === 'finalizada' && !esGerente()) return `<div class="caja vacio">Las tareas finalizadas solo las edita el gerente.</div>`;
   const sel = (v, a) => v === a ? 'selected' : '';
+  const medicion = state.formMedicion || t.medicion || 'porcentaje';
   const respActivos = state.responsables.filter(r => r.activo !== false || r.id === t.responsableId);
   return `
     <a class="volver" href="${editando ? `#/tarea/${encodeURIComponent(id)}` : '#/tareas'}">${IC.volver} ${editando ? 'Volver a la tarea' : 'Tareas'}</a>
@@ -522,6 +544,18 @@ function vistaFormulario(id) {
       <div class="dos">
         <label class="campo"><span>Fecha inicio</span><input type="date" name="fechaInicio" id="t-inicio" value="${esc(t.fechaInicio || (editando ? '' : hoyStr()))}"></label>
         <label class="campo"><span>Fecha límite *</span><input type="date" name="fechaLimite" id="t-limite" required value="${esc(t.fechaLimite || '')}"></label>
+      </div>
+      <div class="caja-sub">
+        <label class="campo"><span>¿Cómo se mide el avance?</span><select name="medicion" id="t-medicion" data-change="medicion">
+          <option value="porcentaje" ${medicion === 'porcentaje' ? 'selected' : ''}>Porcentaje (%)</option>
+          <option value="cantidad" ${medicion === 'cantidad' ? 'selected' : ''}>Cantidad con unidad de medida</option>
+        </select></label>
+        ${medicion === 'cantidad' ? `<div class="dos">
+          <label class="campo"><span>Cantidad total *</span><input type="number" name="cantidadTotal" id="t-cant" inputmode="decimal" step="any" min="0.01" required value="${esc(t.cantidadTotal ?? '')}" placeholder="Ej: 1200"></label>
+          <label class="campo"><span>Unidad *</span><input type="text" name="unidad" id="t-unidad" list="lista-unidades" required maxlength="20" value="${esc(t.unidad || '')}" placeholder="Ej: plantas"></label>
+        </div>
+        <datalist id="lista-unidades">${UNIDADES.map(u => `<option value="${esc(u)}">`).join('')}</datalist>
+        <p class="ayuda" style="margin-top:-6px">Cada avance se registra en ${esc(t.unidad || 'esa unidad')} y el % se calcula solo.</p>` : ''}
       </div>
       <label class="campo"><span>Prioridad</span><select name="prioridad" id="t-prio">
         ${Object.entries(PRIORIDADES).map(([k, v]) => `<option value="${k}" ${sel(k, t.prioridad || 'media')}>${v}</option>`).join('')}</select></label>
@@ -786,11 +820,27 @@ document.addEventListener('click', async e => {
 
     case 'avance': {
       if (!t) return;
-      const v = Number($('#avance-rango').value);
       const nota = $('#avance-nota').value.trim();
-      const cambios = { avance: v, estado: v >= 100 ? 'ejecutada' : (v > 0 ? 'en_avance' : 'pendiente') };
+      let v, cambios, texto, extra = {};
+      if (porCantidad(t)) {
+        const q = Number(String($('#avance-cant').value).replace(',', '.'));
+        if (!q || isNaN(q)) return toast('Ingresa la cantidad realizada', true);
+        const total = Number(t.cantidadTotal);
+        const acum = Math.max(0, Math.round(((Number(t.cantidadEjecutada) || 0) + q) * 100) / 100);
+        v = pctDe(acum, total);
+        cambios = { cantidadEjecutada: acum, avance: v };
+        texto = `${q > 0 ? '+' : ''}${fmtNum(q)} ${t.unidad || ''} (acumulado ${fmtNum(acum)} de ${fmtNum(total)}, ${v}%)`;
+        extra = { cantidad: q, acumulado: acum, unidad: t.unidad || '' };
+        $('#avance-cant').value = '';
+      } else {
+        v = Number($('#avance-rango').value);
+        cambios = { avance: v };
+        texto = v >= 100 ? 'Ejecutada (100%)' : `Avance ${v}%`;
+      }
+      cambios.estado = v >= 100 ? 'ejecutada' : (v > 0 ? 'en_avance' : 'pendiente');
       if (v >= 100) { cambios.ejecutadaEn = state.B.ahora(); cambios.ejecutadaPor = yo().nombre; }
-      registrarCambio(t, cambios, { tipo: 'avance', avance: v, texto: (v >= 100 ? `Ejecutada (100%)` : `Avance ${v}%`) + (nota ? `: ${nota}` : '') });
+      else if (t.estado === 'ejecutada') { cambios.ejecutadaEn = null; }
+      registrarCambio(t, cambios, { tipo: 'avance', avance: v, ...extra, texto: texto + (nota ? `: ${nota}` : '') });
       $('#avance-nota').value = '';
       toast(v >= 100 ? 'Tarea marcada como ejecutada' : 'Avance guardado');
       break;
@@ -798,8 +848,13 @@ document.addEventListener('click', async e => {
     case 'ejecutar': {
       if (!t) return;
       const nota = $('#avance-nota')?.value.trim();
-      registrarCambio(t, { avance: 100, estado: 'ejecutada', ejecutadaEn: state.B.ahora(), ejecutadaPor: yo().nombre },
-        { tipo: 'estado', texto: 'Marcada como ejecutada' + (nota ? `: ${nota}` : '') });
+      const c = { avance: 100, estado: 'ejecutada', ejecutadaEn: state.B.ahora(), ejecutadaPor: yo().nombre };
+      let txt = 'Marcada como ejecutada';
+      if (porCantidad(t) && (Number(t.cantidadEjecutada) || 0) < Number(t.cantidadTotal)) {
+        c.cantidadEjecutada = Number(t.cantidadTotal);
+        txt += ` (completa ${fmtNum(t.cantidadTotal)} ${t.unidad || ''})`;
+      }
+      registrarCambio(t, c, { tipo: 'estado', texto: txt + (nota ? `: ${nota}` : '') });
       toast('Tarea marcada como ejecutada');
       break;
     }
@@ -828,8 +883,8 @@ document.addEventListener('click', async e => {
     }
     case 'duplicar': {
       if (!t) return;
-      const { titulo, sector, labor, cuartel, responsableId, prioridad, descripcion } = t;
-      state.prefill = { titulo: titulo + ' (copia)', sector, labor, cuartel, responsableId, prioridad, descripcion };
+      const { titulo, sector, labor, cuartel, responsableId, prioridad, descripcion, medicion, unidad, cantidadTotal } = t;
+      state.prefill = { titulo: titulo + ' (copia)', sector, labor, cuartel, responsableId, prioridad, descripcion, medicion, unidad, cantidadTotal };
       state.nuevoResp = false;
       ir('#/nueva');
       break;
@@ -873,6 +928,7 @@ document.addEventListener('change', e => {
   if (!el) return;
   const k = el.dataset.change;
   if (k === 'resp') { state.nuevoResp = el.value === '__nuevo'; render(); }
+  if (k === 'medicion') { state.formMedicion = el.value; render(); }
   if (k === 'rol') state.B.update(`usuarios/${el.dataset.id}`, { rol: el.value, activo: el.value !== 'pendiente' }).then(() => toast('Perfil actualizado')).catch(fallo);
   if (k === 'activo') state.B.update(`usuarios/${el.dataset.id}`, { activo: el.checked }).catch(fallo);
   if (k === 'resp-activo') state.B.update(`responsables/${el.dataset.id}`, { activo: el.checked }).catch(fallo);
@@ -918,9 +974,27 @@ document.addEventListener('submit', async e => {
       const data = {
         titulo: fd.titulo.trim(), sector: fd.sector, labor: fd.labor || '', cuartel: (fd.cuartel || '').trim(),
         responsableId, responsableNombre, fechaInicio: fd.fechaInicio || '', fechaLimite: fd.fechaLimite,
-        prioridad: fd.prioridad || 'media', descripcion: (fd.descripcion || '').trim()
+        prioridad: fd.prioridad || 'media', descripcion: (fd.descripcion || '').trim(),
+        medicion: fd.medicion === 'cantidad' ? 'cantidad' : 'porcentaje'
       };
+      if (data.medicion === 'cantidad') {
+        data.cantidadTotal = Number(String(fd.cantidadTotal || '').replace(',', '.'));
+        data.unidad = (fd.unidad || '').trim();
+        if (!(data.cantidadTotal > 0)) return toast('La cantidad total debe ser mayor a cero', true);
+        if (!data.unidad) return toast('Indica la unidad de medida', true);
+      }
       const id = form.dataset.id;
+      const tPrev = id ? state.tareas.find(x => x.id === id) : null;
+      if (data.medicion === 'cantidad') {
+        // Mantener lo ejecutado; si antes se medía en %, convertirlo a cantidad
+        const ejec = tPrev ? (porCantidad(tPrev) ? Number(tPrev.cantidadEjecutada) || 0 : Math.round((Number(tPrev.avance) || 0) / 100 * data.cantidadTotal * 100) / 100) : 0;
+        data.cantidadEjecutada = ejec;
+        if (tPrev && tPrev.estado !== 'finalizada') {
+          data.avance = pctDe(ejec, data.cantidadTotal);
+          if (tPrev.estado !== 'ejecutada' && data.avance >= 100) data.avance = 99;
+        }
+      }
+      state.formMedicion = null;
       state.nuevoResp = false;
       state.prefill = null;
       if (id) {
@@ -928,6 +1002,8 @@ document.addEventListener('submit', async e => {
         const cambiosTxt = [];
         if (t.responsableId !== data.responsableId) cambiosTxt.push(`responsable: ${data.responsableNombre}`);
         if (t.fechaLimite !== data.fechaLimite) cambiosTxt.push(`fecha límite: ${fmtFecha(data.fechaLimite)}`);
+        if ((t.medicion || 'porcentaje') !== data.medicion || (data.medicion === 'cantidad' && (Number(t.cantidadTotal) !== data.cantidadTotal || t.unidad !== data.unidad)))
+          cambiosTxt.push(data.medicion === 'cantidad' ? `medición: ${fmtNum(data.cantidadTotal)} ${data.unidad}` : 'medición: porcentaje');
         registrarCambio(t, data, { tipo: 'estado', texto: 'Tarea editada' + (cambiosTxt.length ? ` (${cambiosTxt.join(', ')})` : '') });
         toast('Cambios guardados');
         ir(`#/tarea/${encodeURIComponent(id)}`);
@@ -986,7 +1062,8 @@ document.addEventListener('keydown', e => {
 
 window.addEventListener('hashchange', () => {
   const { vista } = ruta();
-  if (vista !== 'nueva' && vista !== 'editar') state.nuevoResp = false;
+  state.nuevoResp = false;
+  state.formMedicion = null;
   if (vista !== 'nueva') state.prefill = null;
   state.modal = null;
   state.menuAbierto = false;
