@@ -26,6 +26,7 @@ const IC = {
   tareas: '<svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/></svg>',
   revision: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8.5 14.5l2.2 2.2 4.8-4.7"/></svg>',
   admin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
   mas: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   salir: '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   volver: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -663,8 +664,8 @@ function vistaAdmin() {
 }
 
 function shell(contenido, vista) {
-  const nav = [['inicio', 'Inicio', IC.inicio], ['tareas', 'Tareas', IC.tareas], ['revision', 'Revisión', IC.revision]];
-  if (esGerente()) nav.push(['admin', 'Admin', IC.admin]);
+  const nav = [['inicio', 'Inicio', IC.inicio], ['tareas', 'Tareas', IC.tareas], ['revision', 'Revisión semanal', IC.revision]];
+  if (esGerente()) nav.push(['admin', 'Administración', IC.admin]);
   const activa = { tarea: 'tareas', nueva: 'tareas', editar: 'tareas' }[vista] || vista;
   const modal = state.modal ? `
     <div class="modal-fondo" data-action="cerrar-modal">
@@ -673,16 +674,33 @@ function shell(contenido, vista) {
         <iframe id="modal-frame" title="Vista previa"></iframe>
       </div>
     </div>` : '';
+  const pend = state.tareas.filter(esActiva).length;
+  const atr = state.tareas.filter(esAtrasada).length;
+  const porFin = state.tareas.filter(t => t.estado === 'ejecutada').length;
+  const contador = { tareas: pend ? `<span class="cnt">${pend}</span>` : '', revision: (atr || porFin) ? `<span class="cnt ${atr ? 'rojo' : ''}">${atr || porFin}</span>` : '' };
+  const inicial = (state.perfil.nombre || '?').trim().charAt(0).toUpperCase();
   return `
     ${state.B.demo ? '<div class="demo-banner">Modo demo: datos de ejemplo que no se guardan. Configura Firebase para usar la app real.</div>' : ''}
     <header class="top">
+      <button class="btn-icono menu-btn" data-action="menu" title="Menú" aria-label="Abrir menú">${IC.menu}</button>
       <div class="marca"><small>La Cabaña</small><strong>Planner Agrícola</strong></div>
       <div class="usuario"><b>${esc(state.perfil.nombre)}</b>${ROLES[rol()]}</div>
-      <button class="btn-icono" data-action="salir" title="Cerrar sesión">${IC.salir}</button>
     </header>
+    <div class="lateral-fondo ${state.menuAbierto ? 'abierto' : ''}" data-action="cerrar-menu"></div>
+    <aside class="lateral ${state.menuAbierto ? 'abierto' : ''}" aria-label="Menú principal">
+      <div class="lateral-cab">
+        <img src="icons/icon-192.png" alt="">
+        <div><strong>Planner Agrícola</strong><small>La Cabaña · Cerezos y maíz</small></div>
+      </div>
+      <a class="lateral-nueva" href="#/nueva" data-action="nueva">${IC.mas}<span>Nueva tarea</span></a>
+      <nav>${nav.map(([k, t, i]) => `<a href="#/${k}" class="${activa === k ? 'activo' : ''}">${i}<span>${t}</span>${contador[k] || ''}</a>`).join('')}</nav>
+      <div class="lateral-pie">
+        <div class="lateral-user"><span class="avatar">${esc(inicial)}</span><div><b>${esc(state.perfil.nombre)}</b><small>${ROLES[rol()]}</small></div></div>
+        <button class="lateral-salir" data-action="salir">${IC.salir}<span>Cerrar sesión</span></button>
+      </div>
+    </aside>
     <main>${contenido}</main>
     ${vista !== 'nueva' && vista !== 'editar' ? `<a class="fab" href="#/nueva" data-action="nueva" title="Nueva tarea">${IC.mas}</a>` : ''}
-    <nav class="abajo">${nav.map(([k, t, i]) => `<a href="#/${k}" class="${activa === k ? 'activo' : ''}">${i}<span>${t}</span></a>`).join('')}</nav>
     ${modal}`;
 }
 
@@ -763,6 +781,8 @@ document.addEventListener('click', async e => {
     case 'nueva': state.prefill = null; state.nuevoResp = false; break;
     case 'admin-tab': state.adminTab = el.dataset.tab; render(); break;
     case 'cerrar-modal': state.modal = null; render(); break;
+    case 'menu': state.menuAbierto = true; render(); break;
+    case 'cerrar-menu': state.menuAbierto = false; render(); break;
 
     case 'avance': {
       if (!t) return;
@@ -960,11 +980,16 @@ function errorAuth(err) {
   return m[err?.code] || err?.message || 'No se pudo completar la acción.';
 }
 
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && (state.menuAbierto || state.modal)) { state.menuAbierto = false; state.modal = null; render(); }
+});
+
 window.addEventListener('hashchange', () => {
   const { vista } = ruta();
   if (vista !== 'nueva' && vista !== 'editar') state.nuevoResp = false;
   if (vista !== 'nueva') state.prefill = null;
   state.modal = null;
+  state.menuAbierto = false;
   render();
   window.scrollTo(0, 0);
 });

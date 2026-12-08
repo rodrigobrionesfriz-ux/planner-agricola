@@ -15,7 +15,7 @@
   --ambar-claro: #fdf3e1;
   --radio: 14px;
   --sombra: 0 1px 2px rgba(20, 40, 20, .06), 0 2px 8px rgba(20, 40, 20, .05);
-  --nav-h: 64px;
+  --lateral-w: 250px;
 }
 
 * { box-sizing: border-box; }
@@ -52,24 +52,56 @@ header.top .usuario b { display: block; font-size: 13px; max-width: 150px; overf
 .btn-icono { background: rgba(255,255,255,.14); border: 0; color: #fff; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
 .btn-icono svg { width: 20px; height: 20px; }
 
-main { max-width: 860px; margin: 0 auto; padding: 14px 14px calc(var(--nav-h) + 90px + env(safe-area-inset-bottom)); }
+main { max-width: 900px; margin: 0 auto; padding: 14px 14px calc(100px + env(safe-area-inset-bottom)); }
 h1.titulo { font-size: 21px; margin: 4px 2px 12px; }
 h2.seccion { font-size: 15.5px; margin: 20px 2px 8px; color: var(--verde); display: flex; align-items: center; gap: 8px; }
 h2.seccion .cuenta { background: var(--verde-claro); color: var(--verde); border-radius: 20px; font-size: 12px; padding: 1px 8px; }
 
-nav.abajo {
-  position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-  background: #fff; border-top: 1px solid var(--borde);
-  display: flex; justify-content: space-around;
-  padding-bottom: env(safe-area-inset-bottom);
-  height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+/* ---------- Panel lateral ---------- */
+.lateral {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 41;
+  width: min(82vw, var(--lateral-w)); background: #fff; border-right: 1px solid var(--borde);
+  display: flex; flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+  transform: translateX(-102%); transition: transform .25s ease; box-shadow: 4px 0 24px rgba(20, 40, 20, .15);
 }
-nav.abajo a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--suave); font-size: 11.5px; }
-nav.abajo a.activo { color: var(--verde); font-weight: 600; }
-nav.abajo a.activo svg { stroke-width: 2.4; }
+.lateral.abierto { transform: none; }
+.lateral-fondo { position: fixed; inset: 0; z-index: 40; background: rgba(15, 25, 15, .45); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.lateral-fondo.abierto { opacity: 1; pointer-events: auto; }
+.lateral-cab { display: flex; align-items: center; gap: 10px; padding: 4px 6px 14px; border-bottom: 1px solid var(--borde); margin-bottom: 12px; }
+.lateral-cab img { width: 40px; height: 40px; border-radius: 11px; }
+.lateral-cab strong { display: block; font-size: 15.5px; color: var(--verde); }
+.lateral-cab small { display: block; font-size: 11.5px; color: var(--suave); }
+.lateral-nueva { display: flex; align-items: center; gap: 10px; background: var(--rojo); color: #fff; border-radius: 12px; padding: 11px 14px; font-weight: 600; margin-bottom: 12px; }
+.lateral-nueva svg { width: 20px; height: 20px; stroke-width: 2.6; }
+.lateral nav { display: flex; flex-direction: column; gap: 3px; flex: 1; overflow-y: auto; }
+.lateral nav a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 11px; color: #3b4639; font-weight: 500; }
+.lateral nav a:hover { background: var(--fondo); }
+.lateral nav a.activo { background: var(--verde-claro); color: var(--verde); font-weight: 650; }
+.lateral nav a.activo svg { stroke-width: 2.4; }
+.lateral nav a span:first-of-type { flex: 1; }
+.cnt { background: #e8ece4; color: #43503f; font-size: 11.5px; font-weight: 700; border-radius: 20px; padding: 1px 8px; }
+.cnt.rojo { background: var(--rojo-claro); color: var(--rojo); }
+.lateral-pie { border-top: 1px solid var(--borde); padding-top: 12px; margin-top: 8px; }
+.lateral-user { display: flex; align-items: center; gap: 10px; padding: 0 6px 10px; }
+.lateral-user b { display: block; font-size: 13.5px; }
+.lateral-user small { display: block; font-size: 12px; color: var(--suave); }
+.avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--verde); color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; }
+.lateral-salir { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; background: none; border-radius: 11px; color: var(--rojo); font-weight: 600; cursor: pointer; }
+.lateral-salir:hover { background: var(--rojo-claro); }
+
+@media (min-width: 900px) {
+  .lateral { transform: none; box-shadow: none; width: var(--lateral-w); }
+  .lateral-fondo { display: none; }
+  .menu-btn { display: none !important; }
+  header.top, main, .demo-banner { margin-left: var(--lateral-w); }
+  header.top { padding-left: 24px; }
+  main { max-width: none; padding-left: 28px; padding-right: 28px; }
+  main > * { max-width: 900px; }
+}
 
 .fab {
-  position: fixed; right: 18px; bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom)); z-index: 31;
+  position: fixed; right: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 31;
   width: 58px; height: 58px; border-radius: 18px; background: var(--rojo); color: #fff;
   display: grid; place-items: center; box-shadow: 0 6px 16px rgba(179, 38, 62, .35);
 }
@@ -217,6 +249,6 @@ textarea { resize: vertical; min-height: 80px; }
 .modal-cab b { font-size: 14px; }
 .modal iframe { flex: 1; border: 0; width: 100%; }
 
-#toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(30px); background: #1d2a1f; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; pointer-events: none; transition: .25s; z-index: 60; max-width: 90vw; text-align: center; }
+#toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(30px); background: #1d2a1f; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; pointer-events: none; transition: .25s; z-index: 60; max-width: 90vw; text-align: center; }
 #toast.ver { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.error { background: var(--rojo); }
