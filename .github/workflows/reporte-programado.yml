@@ -1,0 +1,17 @@
+# Revisa cada 10 minutos si corresponde enviar el reporte por correo.
+# La función solo envía si hoy es un día programado, ya pasó la hora configurada en la app
+# y todavía no se ha enviado hoy, así que llamarla seguido no genera correos repetidos.
+name: Reporte programado
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  revisar-envio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Llamar a la función de envío
+        run: curl -sS --max-time 90 "https://planner-agricola.vercel.app/api/reporte-semanal?modo=auto"

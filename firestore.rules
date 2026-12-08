@@ -55,7 +55,8 @@ service cloud.firestore {
     // ---------- Configuración (catálogos y correo semanal)
     match /config/{docId} {
       allow read: if activo();
-      allow write: if esGerente();
+      // El correo automático (config/reporte) solo lo edita el Super administrador
+      allow write: if (docId == 'reporte' && esSuper()) || (docId != 'reporte' && esGerente());
     }
 
     // ---------- Responsables de ejecución

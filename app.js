@@ -1,6 +1,6 @@
 // Planner Agrícola La Cabaña - PWA multiusuario (Firebase Auth + Firestore)
 import { firebaseConfig, SUPERADMIN_EMAIL } from './firebase-config.js';
-import { generarReporte, DESTINATARIOS_BASE } from './lib/reporte.js';
+import { generarReporte, DESTINATARIOS_BASE, normalizarProgramacion, describirProgramacion, NOMBRES_DIA } from './lib/reporte.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/11.6.0';
 const CONFIGURADO = !!firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('PEGAR');
@@ -589,7 +589,7 @@ function vistaRevision() {
       <div class="kpi verde"><div class="n">${ejec7.length}</div><div class="t">Ejecutadas 7 días</div></div>
       <div class="kpi ambar"><div class="n">${porFin.length}</div><div class="t">Por finalizar</div></div>
     </div>
-    ${esGerente() ? `<div class="acciones"><button class="btn sec" data-action="preview">📧 Ver correo de los lunes</button></div>` : ''}
+    ${esGerente() ? `<div class="acciones"><button class="btn sec" data-action="preview">📧 Ver correo de reporte</button></div>` : ''}
 
     <h2 class="seccion">Ejecutadas esperando cierre <span class="cuenta">${porFin.length}</span></h2>
     ${porFin.length ? porFin.map(t => fila(t, esGerente() ? `<button class="btn ambar peq" data-action="finalizar" data-id="${esc(t.id)}">Finalizar</button>` : '')).join('') : '<div class="caja vacio">Nada por cerrar</div>'}
@@ -604,8 +604,8 @@ function vistaRevision() {
 
 function vistaAdmin() {
   if (!esGerente()) return `<div class="caja vacio">Sin acceso</div>`;
-  const tabs = esSuper() ? [['usuarios', 'Usuarios'], ['responsables', 'Responsables'], ['catalogos', 'Sectores y labores'], ['reporte', 'Correo semanal']]
-    : [['responsables', 'Responsables'], ['catalogos', 'Sectores y labores'], ['reporte', 'Correo semanal']];
+  const tabs = esSuper() ? [['usuarios', 'Usuarios'], ['responsables', 'Responsables'], ['catalogos', 'Sectores y labores'], ['reporte', 'Correo automático']]
+    : [['responsables', 'Responsables'], ['catalogos', 'Sectores y labores']];
   if (!tabs.some(x => x[0] === state.adminTab)) state.adminTab = tabs[0][0];
   let cuerpo = '';
   const tab = state.adminTab;
@@ -674,15 +674,29 @@ function vistaAdmin() {
       </form>`;
   }
 
-  if (tab === 'reporte') {
+  if (tab === 'reporte' && esSuper()) {
     const cfg = state.reporteCfg || {};
     const dest = cfg.destinatarios?.length ? cfg.destinatarios : DESTINATARIOS_BASE;
+    const prog = normalizarProgramacion(cfg);
+    const semana = [1, 2, 3, 4, 5, 6, 0];
     cuerpo = `
       <form class="caja" data-form="reporte">
-        <label class="campo"><span>Destinatarios del correo de los lunes (uno por línea)</span><textarea name="destinatarios" id="rp-dest" rows="4">${esc(dest.join('\n'))}</textarea></label>
-        <label class="switch" style="margin-bottom:12px"><input type="checkbox" name="activo" id="rp-activo" ${cfg.activo === false ? '' : 'checked'}>Envío automático activo</label>
-        <div><button class="btn" type="submit">Guardar</button></div>
-        <p class="ayuda">Se envía automáticamente cada lunes cerca de las 8:00 (hora de Chile) con las tareas ejecutadas la semana anterior y todas las pendientes con su detalle.</p>
+        <h2 class="seccion" style="margin-top:0">Programación del envío</h2>
+        <span class="lbl">Días de envío</span>
+        <div class="dias">${semana.map(d => `<label class="dia"><input type="checkbox" name="dia" value="${d}" id="rp-dia-${d}" ${prog.dias.includes(d) ? 'checked' : ''}><span>${NOMBRES_DIA[d].slice(0, 3)}</span></label>`).join('')}</div>
+        <div class="acciones" style="margin:6px 0 12px">
+          <button type="button" class="btn sec peq" data-action="dias-preset" data-dias="1,2,3,4,5,6">Lunes a sábado</button>
+          <button type="button" class="btn sec peq" data-action="dias-preset" data-dias="1,2,3,4,5">Lunes a viernes</button>
+          <button type="button" class="btn sec peq" data-action="dias-preset" data-dias="1">Solo lunes</button>
+        </div>
+        <label class="campo" style="max-width:200px"><span>Hora de envío (hora de Chile)</span><input type="time" name="hora" id="rp-hora" value="${esc(prog.hora)}" required></label>
+        <div class="ok">Programado: <b>${esc(describirProgramacion(prog))}</b></div>
+        <label class="switch" style="margin-bottom:14px"><input type="checkbox" name="activo" id="rp-activo" ${cfg.activo === false ? '' : 'checked'}>Envío automático activo</label>
+
+        <h2 class="seccion">Destinatarios</h2>
+        <label class="campo"><span>Un correo por línea</span><textarea name="destinatarios" id="rp-dest" rows="4">${esc(dest.join('\n'))}</textarea></label>
+        <div><button class="btn" type="submit">Guardar configuración</button></div>
+        <p class="ayuda">El correo incluye las tareas ejecutadas desde el envío anterior y todas las pendientes con su detalle. Llega dentro de los 10 a 20 minutos siguientes a la hora programada.</p>
         ${cfg.ultimoEnvio ? `<p class="ayuda">Último envío: ${fmtFechaHora(cfg.ultimoEnvio)} ${cfg.ultimoResultado ? '· ' + esc(cfg.ultimoResultado) : ''}</p>` : ''}
       </form>
       <div class="acciones">
@@ -815,6 +829,11 @@ document.addEventListener('click', async e => {
     case 'nueva': state.prefill = null; state.nuevoResp = false; break;
     case 'admin-tab': state.adminTab = el.dataset.tab; render(); break;
     case 'cerrar-modal': state.modal = null; render(); break;
+    case 'dias-preset': {
+      const set = el.dataset.dias.split(',');
+      document.querySelectorAll('input[name=dia]').forEach(cb => { cb.checked = set.includes(cb.value); });
+      break;
+    }
     case 'menu': state.menuAbierto = true; render(); break;
     case 'cerrar-menu': state.menuAbierto = false; render(); break;
 
@@ -902,7 +921,15 @@ document.addEventListener('click', async e => {
     }
     case 'borrar-invitacion': state.B.del(`invitaciones/${el.dataset.id}`).catch(fallo); break;
     case 'preview': {
-      const r = generarReporte(state.tareas, { appUrl: location.origin + location.pathname.replace(/index\.html$/, '').replace(/\/$/, '') });
+      const cfgR = state.reporteCfg || {};
+      const progR = normalizarProgramacion(cfgR);
+      const ult = toDate(cfgR.ultimoEnvioAuto)?.getTime();
+      const r = generarReporte(state.tareas, {
+        appUrl: location.origin + location.pathname.replace(/index\.html$/, '').replace(/\/$/, ''),
+        desdeMs: ult && Date.now() - ult < 8 * 864e5 ? ult : Date.now() - (progR.dias.length >= 5 ? 1 : 7) * 864e5,
+        titulo: progR.dias.length >= 5 ? 'Reporte diario de tareas agrícolas' : 'Reporte de tareas agrícolas',
+        descripcionEnvio: describirProgramacion(progR)
+      });
       state.modal = { titulo: r.asunto, html: r.html };
       render();
       break;
@@ -1031,7 +1058,10 @@ document.addEventListener('submit', async e => {
     } else if (tipo === 'reporte') {
       const destinatarios = [...new Set(String(fd.destinatarios || '').split(/[\n,;]/).map(x => x.trim().toLowerCase()).filter(x => /\S+@\S+\.\S+/.test(x)))];
       if (!destinatarios.length) return toast('Agrega al menos un correo válido', true);
-      await B.set('config/reporte', { destinatarios, activo: !!fd.activo }, true);
+      const dias = [...form.querySelectorAll('input[name=dia]:checked')].map(x => Number(x.value));
+      if (!dias.length) return toast('Elige al menos un día de envío', true);
+      if (!/^\d{2}:\d{2}$/.test(fd.hora || '')) return toast('Indica la hora de envío', true);
+      await B.set('config/reporte', { destinatarios, activo: !!fd.activo, dias, hora: fd.hora }, true);
       toast('Configuración del correo guardada');
     }
   } catch (err) {

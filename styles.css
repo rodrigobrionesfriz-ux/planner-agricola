@@ -263,3 +263,11 @@ textarea { resize: vertical; min-height: 80px; }
 input[type=number] { width: 100%; padding: 11px 12px; border: 1px solid #cfd6ca; border-radius: 10px; background: #fff; outline: none; font-size: 15px; }
 .dos > * { min-width: 0; }
 input[type=date] { min-width: 0; -webkit-appearance: none; appearance: none; min-height: 46px; }
+
+/* ---------- Programación del correo ---------- */
+.lbl { display: block; font-size: 13px; font-weight: 600; color: #3b4639; margin-bottom: 6px; }
+.dias { display: flex; flex-wrap: wrap; gap: 6px; }
+.dia input { position: absolute; opacity: 0; pointer-events: none; }
+.dia span { display: inline-block; min-width: 48px; text-align: center; padding: 8px 10px; border-radius: 10px; border: 1px solid #cfd6ca; background: #fff; font-weight: 600; font-size: 13.5px; text-transform: capitalize; cursor: pointer; }
+.dia input:checked + span { background: var(--verde); border-color: var(--verde); color: #fff; }
+input[type=time] { padding: 11px 12px; border: 1px solid #cfd6ca; border-radius: 10px; background: #fff; font-size: 15px; width: 100%; }

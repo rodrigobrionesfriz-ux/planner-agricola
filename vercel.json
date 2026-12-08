@@ -1,9 +1,120 @@
 {
   "crons": [
-    { "path": "/api/reporte-semanal", "schedule": "0 11 * * 1" }
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=00",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=01",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=02",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=03",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=04",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=05",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=06",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=07",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=08",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=09",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=10",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=11",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=12",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=13",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=14",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=15",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=16",
+      "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=17",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=18",
+      "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=19",
+      "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=20",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=21",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=22",
+      "schedule": "0 22 * * *"
+    },
+    {
+      "path": "/api/reporte-semanal?modo=auto&respaldo=23",
+      "schedule": "0 23 * * *"
+    }
   ],
   "headers": [
-    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-    { "source": "/firebase-config.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/firebase-config.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
   ]
 }
