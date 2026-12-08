@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// Reglas de seguridad del Planner Agrícola.
+// Pegar en Firebase Console > Firestore Database > Reglas > Publicar.
+// El correo del Super administrador debe coincidir con SUPERADMIN_EMAIL de firebase-config.js
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logueado() { return request.auth != null; }
+    function miEmail() { return request.auth.token.email.lower(); }
+    function esCorreoSuper() { return logueado() && miEmail() == 'rodrigo.briones.friz@gmail.com'; }
+    function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function tienePerfil() { return logueado() && exists(rutaPerfil()); }
+    function perfil() { return get(rutaPerfil()).data; }
+    function activo() {
+      return tienePerfil() && perfil().activo == true
+        && perfil().rol in ['superadmin', 'gerente', 'administrador'];
+    }
+    function esSuper() { return activo() && perfil().rol == 'superadmin'; }
+    function esGerente() { return activo() && perfil().rol in ['superadmin', 'gerente']; }
+    function rutaInvitacion() { return /databases/$(database)/documents/invitaciones/$(miEmail()); }
+
+    // ---------- Usuarios de la app
+    match /usuarios/{uid} {
+      allow read: if logueado() && (request.auth.uid == uid || activo());
+
+      // Cada persona crea su propio perfil al registrarse:
+      //  - el Super admin (por correo) entra como superadmin
+      //  - si tiene invitación, entra con el perfil invitado
+      //  - si no, queda 'pendiente' hasta que el Super admin lo apruebe
+      allow create: if logueado() && request.auth.uid == uid
+        && request.resource.data.email == miEmail()
+        && (
+          (esCorreoSuper() && request.resource.data.rol == 'superadmin' && request.resource.data.activo == true)
+          || (request.resource.data.rol == 'pendiente' && request.resource.data.activo == false)
+          || (exists(rutaInvitacion())
+              && request.resource.data.rol == get(rutaInvitacion()).data.rol
+              && request.resource.data.activo == true)
+        );
+
+      allow update: if esSuper()
+        || (logueado() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre']));
+      allow delete: if esSuper();
+    }
+
+    // ---------- Invitaciones (id del documento = correo en minúsculas)
+    match /invitaciones/{email} {
+      allow read: if esSuper() || (logueado() && email == miEmail());
+      allow create, update: if esSuper();
+      allow delete: if esSuper() || (logueado() && email == miEmail());
+    }
+
+    // ---------- Configuración (catálogos y correo semanal)
+    match /config/{docId} {
+      allow read: if activo();
+      allow write: if esGerente();
+    }
+
+    // ---------- Responsables de ejecución
+    match /responsables/{id} {
+      allow read: if activo();
+      allow create: if activo();
+      allow update, delete: if esGerente();
+    }
+
+    // ---------- Tareas
+    match /tareas/{id} {
+      allow read: if activo();
+      allow create: if activo()
+        && request.resource.data.estado == 'pendiente'
+        && request.resource.data.creadoPor.uid == request.auth.uid
+        && request.resource.data.titulo is string
+        && request.resource.data.fechaLimite is string;
+
+      // Administradores: pueden avanzar y marcar ejecutadas, pero no finalizar
+      // ni modificar tareas ya finalizadas. Gerente y Super admin: todo.
+      allow update: if esGerente()
+        || (activo()
+            && resource.data.estado != 'finalizada'
+            && request.resource.data.estado in ['pendiente', 'en_avance', 'ejecutada']);
+
+      allow delete: if esGerente();
+
+      match /comentarios/{cid} {
+        allow read: if activo();
+        allow create: if activo() && request.resource.data.autorUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if esGerente();
+      }
+    }
+  }
+}
