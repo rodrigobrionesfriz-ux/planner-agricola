@@ -589,7 +589,7 @@ function vistaRevision() {
       <div class="kpi verde"><div class="n">${ejec7.length}</div><div class="t">Ejecutadas 7 días</div></div>
       <div class="kpi ambar"><div class="n">${porFin.length}</div><div class="t">Por finalizar</div></div>
     </div>
-    ${esGerente() ? `<div class="acciones"><button class="btn sec" data-action="preview">📧 Ver correo de reporte</button></div>` : ''}
+    ${esSuper() ? `<div class="acciones"><button class="btn sec" data-action="preview">📧 Ver correo de reporte</button></div>` : ''}
 
     <h2 class="seccion">Ejecutadas esperando cierre <span class="cuenta">${porFin.length}</span></h2>
     ${porFin.length ? porFin.map(t => fila(t, esGerente() ? `<button class="btn ambar peq" data-action="finalizar" data-id="${esc(t.id)}">Finalizar</button>` : '')).join('') : '<div class="caja vacio">Nada por cerrar</div>'}
@@ -1134,7 +1134,18 @@ async function iniciar() {
     });
   });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Al publicar una versión nueva, la app se recarga sola para no quedar con la versión antigua
+    const habiaControlador = !!navigator.serviceWorker.controller;
+    let recargando = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!habiaControlador || recargando) return;
+      recargando = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
   }
 }
 
