@@ -19,7 +19,8 @@ const CATALOGOS_BASE = {
   labores: ['Poda', 'Riego', 'Fertilización', 'Aplicación fitosanitaria', 'Control de malezas', 'Raleo', 'Cosecha',
     'Siembra', 'Preparación de suelo', 'Monitoreo de plagas', 'Mantención de riego', 'Mantención de maquinaria', 'Otro']
 };
-const COLORES_SECTOR = ['#9e1f37', '#d9534f', '#c49a12', '#2f7d5b', '#2a6fb0', '#7b4fa0', '#a0612a', '#4f6d7a'];
+// Paleta cualitativa de gráficos SAP Fiori Horizon
+const COLORES_SECTOR = ['#DF1278', '#8B47D7', '#C87B00', '#75980B', '#049F9A', '#168EFF', '#CC00DC', '#0070F2'];
 
 const IC = {
   inicio: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
@@ -748,7 +749,7 @@ function shell(contenido, vista) {
       </div>
     </aside>
     <main>${contenido}</main>
-    ${vista !== 'nueva' && vista !== 'editar' ? `<a class="fab" href="#/nueva" data-action="nueva" title="Nueva tarea">${IC.mas}</a>` : ''}
+    ${!['nueva', 'editar', 'tarea', 'admin'].includes(vista) ? `<a class="fab" href="#/nueva" data-action="nueva" title="Nueva tarea">${IC.mas}</a>` : ''}
     ${modal}`;
 }
 
