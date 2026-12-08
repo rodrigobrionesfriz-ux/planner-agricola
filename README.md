@@ -10,6 +10,8 @@ PWA multiusuario para planificar y hacer seguimiento de las tareas agrícolas de
 - **Correo automático los lunes** ~8:00 con lo ejecutado en la semana y todas las pendientes con detalle
 - Funciona con mala señal (caché offline) y se instala en el celular como app
 
+**App en producción:** https://planner-agricola.vercel.app · Firebase: proyecto `planner-agricola` · Repo: `rodrigobrionesfriz-ux/planner-agricola`. Configuración completa y correo semanal probado el 08-12-2026.
+
 Stack: HTML/CSS/JS sin compilación · Firebase Auth + Firestore (plan gratis Spark) · Vercel (hosting + cron + función de correo) · GitHub.
 
 ## Perfiles
