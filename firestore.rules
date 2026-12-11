@@ -50,7 +50,9 @@ service cloud.firestore {
 
       allow update: if esSuper()
         || (logueado() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre', 'ultimaConexion'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ultimaConexion'])
+                || request.resource.data.ultimaConexion == request.time));
       allow delete: if esSuper();
     }
 

@@ -221,10 +221,10 @@ function backendDemo() {
   const hoy = hoyStr();
   const d = n => sumarDias(hoy, n);
   const hace = h => new Date(Date.now() - h * 3600e3);
-  colDe('usuarios').set('demo-uid', { email: SUPERADMIN_EMAIL, nombre: 'Rodrigo Briones', rol: 'superadmin', activo: true });
-  colDe('usuarios').set('u2', { email: 'gerente@ejemplo.cl', nombre: 'Gerente General', rol: 'gerente', activo: true });
-  colDe('usuarios').set('u3', { email: 'admin.campo@ejemplo.cl', nombre: 'Administrador de Campo', rol: 'administrador', activo: true, areas: ['agricola'] });
-  colDe('usuarios').set('u5', { email: 'jefe.forestal@ejemplo.cl', nombre: 'Jefe Forestal', rol: 'administrador', activo: true, areas: ['forestal', 'transportes'] });
+  colDe('usuarios').set('demo-uid', { email: SUPERADMIN_EMAIL, nombre: 'Rodrigo Briones', rol: 'superadmin', activo: true, ultimaConexion: new Date() });
+  colDe('usuarios').set('u2', { email: 'gerente@ejemplo.cl', nombre: 'Gerente General', rol: 'gerente', activo: true, ultimaConexion: new Date(Date.now() - 26 * 3600e3) });
+  colDe('usuarios').set('u3', { email: 'admin.campo@ejemplo.cl', nombre: 'Administrador de Campo', rol: 'administrador', activo: true, areas: ['agricola'], ultimaConexion: new Date(Date.now() - 40 * 60e3) });
+  colDe('usuarios').set('u5', { email: 'jefe.forestal@ejemplo.cl', nombre: 'Jefe Forestal', rol: 'administrador', activo: true, areas: ['forestal', 'transportes'], ultimaConexion: new Date(Date.now() - 5 * 864e5) });
   colDe('usuarios').set('u4', { email: 'nuevo@ejemplo.cl', nombre: 'Usuario nuevo', rol: 'pendiente', activo: false });
   const resp = [['r1', 'Juan Pérez', 'Capataz cerezos'], ['r2', 'Pedro Soto', 'Encargado de riego'], ['r3', 'María González', 'Jefa de huerto'], ['r4', 'Luis Contreras', 'Tractorista']];
   resp.forEach(([id, nombre, cargo]) => colDe('responsables').set(id, { nombre, cargo, activo: true, area: 'agricola' }));
@@ -311,6 +311,29 @@ async function migrarAreas() {
       }
     }
   } catch (e) { console.warn('Migración de áreas', e); }
+}
+
+// Registra la última conexión del usuario (como máximo cada 10 minutos)
+function registrarConexion() {
+  if (!state.user || !state.B || state.B.demo) return;
+  const ahora = Date.now();
+  if (state.ultimaMarca && ahora - state.ultimaMarca < 10 * 60e3) return;
+  state.ultimaMarca = ahora;
+  state.B.update(`usuarios/${state.user.uid}`, { ultimaConexion: state.B.ahora() }).catch(() => {});
+}
+
+function haceCuanto(v) {
+  const d = toDate(v);
+  if (!d) return 'Nunca';
+  const min = (Date.now() - d.getTime()) / 60000;
+  if (min < 5) return 'En línea ahora';
+  if (min < 60) return `Hace ${Math.round(min)} min`;
+  const hora = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+  const hoy = new Date();
+  if (d.toDateString() === hoy.toDateString()) return `Hoy ${hora}`;
+  const ayer = new Date(hoy); ayer.setDate(hoy.getDate() - 1);
+  if (d.toDateString() === ayer.toDateString()) return `Ayer ${hora}`;
+  return `${d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${hora}`;
 }
 
 function elegirArea(a) {
@@ -711,9 +734,12 @@ function vistaAdmin() {
       </div>
       <div class="caja">
         <h2 class="seccion" style="margin-top:0">Usuarios registrados <span class="cuenta">${state.usuarios.length}</span></h2>
-        ${state.usuarios.map(u => `
+        <p class="ayuda" style="margin-top:-4px">Ordenados por última conexión.</p>
+        ${[...state.usuarios].sort((a, b) => (toDate(b.ultimaConexion)?.getTime() || 0) - (toDate(a.ultimaConexion)?.getTime() || 0)).map(u => `
           <div class="usuario-fila">
-            <div><b>${esc(u.nombre)}</b><small>${esc(u.email)}</small>${u.rol === 'pendiente' ? '<span class="badge ambar">Esperando aprobación</span>' : ''}</div>
+            <div><b>${esc(u.nombre)}</b><small>${esc(u.email)}</small>
+              <small class="conexion ${(Date.now() - (toDate(u.ultimaConexion)?.getTime() || 0)) < 5 * 60e3 ? 'online' : ''}"><i></i>Última conexión: ${haceCuanto(u.ultimaConexion)}</small>
+              ${u.rol === 'pendiente' ? '<span class="badge ambar">Esperando aprobación</span>' : ''}</div>
             <div class="ctl">
               <select data-change="rol" data-id="${esc(u.id)}" ${u.id === state.user.uid ? 'disabled' : ''}>
                 ${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${u.rol === k ? 'selected' : ''}>${v}</option>`).join('')}
@@ -1187,6 +1213,8 @@ function errorAuth(err) {
   return m[err?.code] || err?.message || 'No se pudo completar la acción.';
 }
 
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') registrarConexion(); });
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && (state.menuAbierto || state.modal)) { state.menuAbierto = false; state.modal = null; render(); }
 });
@@ -1227,6 +1255,8 @@ async function iniciar() {
     try {
       await state.B.asegurarPerfil(user, state.nombreRegistro);
     } catch (err) { fallo(err); }
+    state.ultimaMarca = 0;
+    registrarConexion();
     state.perfilUnsub = state.B.watchDoc(`usuarios/${user.uid}`, p => {
       state.perfil = p;
       state.perfilListo = true;

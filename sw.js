@@ -1,5 +1,5 @@
 // Service worker: deja la app instalable y usable con mala señal en el campo.
-const CACHE = 'planner-agricola-v7';
+const CACHE = 'planner-agricola-v8';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './firebase-config.js', './lib/reporte.js', './lib/areas.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'

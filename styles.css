@@ -304,3 +304,8 @@ header.top .usuario b { color: var(--texto); }
 .lateral-area .cambiar svg { width: 14px; height: 14px; }
 .areas-user { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .areas-user small { color: var(--suave); font-size: 12.5px; }
+
+.conexion { display: flex !important; align-items: center; gap: 6px; margin-top: 2px; }
+.conexion i { width: 8px; height: 8px; border-radius: 50%; background: #BCC3CA; flex: none; }
+.conexion.online { color: var(--positivo) !important; font-weight: 600; }
+.conexion.online i { background: var(--positivo); }
