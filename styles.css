@@ -285,3 +285,22 @@ header.top .usuario b { color: var(--texto); }
 .btn.sec { color: var(--verde); }
 .btn.sec:hover { background: #EBF8FF; }
 .btn:not(.sec):not(.link):hover { filter: brightness(.93); }
+
+/* ---------- Áreas ---------- */
+.areas-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.area-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border: 1px solid var(--borde); border-radius: 14px; background: #fff; cursor: pointer; text-align: left; box-shadow: var(--sombra); }
+.area-card:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 6%, white); }
+.area-ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 14%, white); color: var(--c); flex: none; }
+.area-ic svg { width: 26px; height: 26px; }
+.area-ic.peq { width: 30px; height: 30px; border-radius: 9px; }
+.area-ic.peq svg { width: 18px; height: 18px; }
+.area-txt { flex: 1; }
+.area-txt b { display: block; font-size: 17px; color: var(--texto); }
+.area-txt small { color: var(--suave); font-size: 13px; }
+.area-flecha { font-size: 26px; color: var(--suave); }
+.lateral-area { display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid var(--borde); background: var(--fondo); border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; cursor: pointer; font-weight: 600; color: var(--texto); text-align: left; }
+.lateral-area > span:nth-child(2) { flex: 1; }
+.lateral-area .cambiar { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--verde); font-weight: 600; }
+.lateral-area .cambiar svg { width: 14px; height: 14px; }
+.areas-user { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.areas-user small { color: var(--suave); font-size: 12.5px; }

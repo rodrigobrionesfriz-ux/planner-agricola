@@ -20,6 +20,13 @@ service cloud.firestore {
     function esSuper() { return activo() && perfil().rol == 'superadmin'; }
     function esGerente() { return activo() && perfil().rol in ['superadmin', 'gerente']; }
     function rutaInvitacion() { return /databases/$(database)/documents/invitaciones/$(miEmail()); }
+    // Áreas: Gerente y Super admin ven todas; el Administrador solo las asignadas (por defecto Agrícola)
+    function areasValidas() { return ['agricola', 'forestal', 'transportes']; }
+    function misAreas() { return perfil().get('areas', ['agricola']); }
+    function puedeArea(a) { return a in areasValidas() && (esGerente() || (activo() && a in misAreas())); }
+    function areaTarea(id) { return get(/databases/$(database)/documents/tareas/$(id)).data.get('area', 'agricola'); }
+    // getAfter: considera la tarea creada en el mismo lote (al crear la tarea y su primer comentario juntos)
+    function areaTareaDespues(id) { return getAfter(/databases/$(database)/documents/tareas/$(id)).data.get('area', 'agricola'); }
 
     // ---------- Usuarios de la app
     match /usuarios/{uid} {
@@ -33,9 +40,11 @@ service cloud.firestore {
         && request.resource.data.email == miEmail()
         && (
           (esCorreoSuper() && request.resource.data.rol == 'superadmin' && request.resource.data.activo == true)
-          || (request.resource.data.rol == 'pendiente' && request.resource.data.activo == false)
+          || (request.resource.data.rol == 'pendiente' && request.resource.data.activo == false
+              && request.resource.data.get('areas', []).size() == 0)
           || (exists(rutaInvitacion())
               && request.resource.data.rol == get(rutaInvitacion()).data.rol
+              && request.resource.data.get('areas', ['agricola']) == get(rutaInvitacion()).data.get('areas', ['agricola'])
               && request.resource.data.activo == true)
         );
 
@@ -61,15 +70,16 @@ service cloud.firestore {
 
     // ---------- Responsables de ejecución
     match /responsables/{id} {
-      allow read: if activo();
-      allow create: if activo();
+      allow read: if activo() && (esGerente() || resource.data.area in misAreas());
+      allow create: if activo() && puedeArea(request.resource.data.area);
       allow update, delete: if esGerente();
     }
 
     // ---------- Tareas
     match /tareas/{id} {
-      allow read: if activo();
+      allow read: if activo() && (esGerente() || resource.data.area in misAreas());
       allow create: if activo()
+        && puedeArea(request.resource.data.area)
         && request.resource.data.estado == 'pendiente'
         && request.resource.data.creadoPor.uid == request.auth.uid
         && request.resource.data.titulo is string
@@ -79,14 +89,16 @@ service cloud.firestore {
       // ni modificar tareas ya finalizadas. Gerente y Super admin: todo.
       allow update: if esGerente()
         || (activo()
+            && resource.data.get('area', 'agricola') in misAreas()
+            && request.resource.data.get('area', 'agricola') == resource.data.get('area', 'agricola')
             && resource.data.estado != 'finalizada'
             && request.resource.data.estado in ['pendiente', 'en_avance', 'ejecutada']);
 
       allow delete: if esGerente();
 
       match /comentarios/{cid} {
-        allow read: if activo();
-        allow create: if activo() && request.resource.data.autorUid == request.auth.uid;
+        allow read: if activo() && puedeArea(areaTarea(id));
+        allow create: if activo() && puedeArea(areaTareaDespues(id)) && request.resource.data.autorUid == request.auth.uid;
         allow update: if false;
         allow delete: if esGerente();
       }

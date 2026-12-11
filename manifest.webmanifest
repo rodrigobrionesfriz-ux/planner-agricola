@@ -1,7 +1,7 @@
 {
-  "name": "Planner Agrícola La Cabaña",
-  "short_name": "Planner Agrícola",
-  "description": "Planificación y seguimiento de tareas agrícolas: cerezos 2018, cerezos 2024 y maíz.",
+  "name": "Planner La Cabaña",
+  "short_name": "Planner",
+  "description": "Planificación y seguimiento de tareas: áreas Agrícola, Forestal y Transportes.",
   "start_url": "./#/inicio",
   "scope": "./",
   "display": "standalone",

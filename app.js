@@ -1,6 +1,7 @@
 // Planner Agrícola La Cabaña - PWA multiusuario (Firebase Auth + Firestore)
 import { firebaseConfig, SUPERADMIN_EMAIL } from './firebase-config.js';
 import { generarReporte, DESTINATARIOS_BASE, normalizarProgramacion, describirProgramacion, NOMBRES_DIA } from './lib/reporte.js';
+import { AREAS, AREA_IDS } from './lib/areas.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/11.6.0';
 const CONFIGURADO = !!firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('PEGAR');
@@ -14,11 +15,7 @@ const ESTADOS = {
 };
 const ROLES = { superadmin: 'Super administrador', gerente: 'Gerente', administrador: 'Administrador', pendiente: 'Sin acceso' };
 const PRIORIDADES = { alta: 'Alta', media: 'Media', baja: 'Baja' };
-const CATALOGOS_BASE = {
-  sectores: ['Cerezos 2018', 'Cerezos 2024', 'Maíz'],
-  labores: ['Poda', 'Riego', 'Fertilización', 'Aplicación fitosanitaria', 'Control de malezas', 'Raleo', 'Cosecha',
-    'Siembra', 'Preparación de suelo', 'Monitoreo de plagas', 'Mantención de riego', 'Mantención de maquinaria', 'Otro']
-};
+const catalogosBase = area => ({ sectores: AREAS[area || 'agricola'].sectores, labores: AREAS[area || 'agricola'].labores });
 // Paleta cualitativa de gráficos SAP Fiori Horizon
 const COLORES_SECTOR = ['#DF1278', '#8B47D7', '#C87B00', '#75980B', '#049F9A', '#168EFF', '#CC00DC', '#0070F2'];
 
@@ -31,6 +28,10 @@ const IC = {
   mas: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   salir: '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   volver: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
+  agricola: '<svg viewBox="0 0 24 24"><path d="M12 21V11M12 11C12 7 9 4 5 4c0 4 3 7 7 7zM12 13c0-3.5 2.5-6 7-6 0 3.5-2.5 6-7 6z"/></svg>',
+  forestal: '<svg viewBox="0 0 24 24"><path d="M12 2l5 7h-3l4 6h-4l3 5H7l3-5H6l4-6H7z"/><path d="M12 20v2"/></svg>',
+  transportes: '<svg viewBox="0 0 24 24"><path d="M1 6h13v10H1zM14 9h4l3 3v4h-7z"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>',
+  cambiar: '<svg viewBox="0 0 24 24"><path d="M7 7h13l-3-3M17 17H4l3 3"/></svg>',
   cerrar: '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>'
 };
 
@@ -40,12 +41,13 @@ const state = {
   authListo: false,
   user: null,
   perfil: null,
-  datosRol: null,
+  datosClave: null,
   tareas: [],
   responsables: [],
   usuarios: [],
   invitaciones: [],
-  catalogos: { ...CATALOGOS_BASE },
+  catalogos: catalogosBase('agricola'),
+  area: null,
   reporteCfg: null,
   comentarios: [],
   comentTareaId: null,
@@ -78,6 +80,15 @@ const esAtrasada = t => esActiva(t) && t.fechaLimite && t.fechaLimite < hoyStr()
 const rol = () => state.perfil?.rol;
 const esSuper = () => rol() === 'superadmin';
 const esGerente = () => rol() === 'superadmin' || rol() === 'gerente';
+const areasPermitidas = () => {
+  if (esGerente()) return [...AREA_IDS];
+  const a = (state.perfil?.areas || []).filter(x => AREAS[x]);
+  return a.length ? a : ['agricola'];
+};
+const AREA = () => AREAS[state.area] || AREAS.agricola;
+const claveArea = () => `planner-area-${state.user?.uid}`;
+function guardarArea(a) { try { if (a) localStorage.setItem(claveArea(), a); else localStorage.removeItem(claveArea()); } catch (e) { /* sin almacenamiento */ } }
+function areaGuardada() { try { return localStorage.getItem(claveArea()); } catch (e) { return null; } }
 const yo = () => ({ uid: state.user.uid, nombre: state.perfil?.nombre || state.user.email });
 const colorSector = s => { const i = state.catalogos.sectores.indexOf(s); return COLORES_SECTOR[(i < 0 ? 7 : i) % COLORES_SECTOR.length]; };
 const rangoEstado = t => ({ pendiente: 0, en_avance: 0, ejecutada: 1, finalizada: 2 }[t.estado] ?? 0);
@@ -137,19 +148,23 @@ async function backendFirebase() {
       const s = await F.getDoc(r);
       if (s.exists()) return;
       const email = (user.email || '').toLowerCase();
-      let nuevoRol = 'pendiente', activo = false;
+      let nuevoRol = 'pendiente', activo = false, areas = [];
       if (email === SUPERADMIN_EMAIL.toLowerCase()) { nuevoRol = 'superadmin'; activo = true; }
       else {
         try {
           const inv = await F.getDoc(ref(`invitaciones/${email}`));
-          if (inv.exists()) { nuevoRol = inv.data().rol; activo = true; nombre = nombre || inv.data().nombre; }
+          if (inv.exists()) { nuevoRol = inv.data().rol; activo = true; nombre = nombre || inv.data().nombre; areas = inv.data().areas || ['agricola']; }
         } catch (e) { /* sin invitación */ }
       }
-      await F.setDoc(r, { email, nombre: nombre || email.split('@')[0], rol: nuevoRol, activo, creadoEn: F.serverTimestamp() });
+      await F.setDoc(r, { email, nombre: nombre || email.split('@')[0], rol: nuevoRol, activo, areas, creadoEn: F.serverTimestamp() });
       if (activo && nuevoRol !== 'superadmin') { try { await F.deleteDoc(ref(`invitaciones/${email}`)); } catch (e) { /* ok */ } }
     },
     watchDoc: (path, cb) => F.onSnapshot(ref(path), s => cb(s.exists() ? datos(s) : null), fallo),
-    watchCol: (path, campo, cb) => F.onSnapshot(F.query(col(path), F.orderBy(campo)), s => cb(s.docs.map(datos)), fallo),
+    watchCol: (path, campo, cb, filtro) => filtro
+      // Con filtro se ordena en el teléfono para no requerir índices compuestos
+      ? F.onSnapshot(F.query(col(path), F.where(...filtro)), s => cb(s.docs.map(datos).sort((a, b) => String(a[campo] ?? '').localeCompare(String(b[campo] ?? ''), 'es'))), fallo)
+      : F.onSnapshot(F.query(col(path), F.orderBy(campo)), s => cb(s.docs.map(datos)), fallo),
+    leerCol: async path => (await F.getDocs(col(path))).docs.map(datos),
     nuevoId: path => F.doc(col(path)).id,
     set: (path, data, merge = false) => F.setDoc(ref(path), data, { merge }),
     update: (path, data) => F.updateDoc(ref(path), data),
@@ -188,8 +203,10 @@ function backendDemo() {
       const f = () => { const [c, id] = partir(path); const d = colDe(c).get(id); cb(d ? { id, ...structuredClone(d) } : null); };
       watchers.add(f); f(); return () => watchers.delete(f);
     },
-    watchCol(path, campo, cb) {
+    leerCol: async path => [...colDe(path).entries()].map(([id, d]) => ({ id, ...structuredClone(d) })),
+    watchCol(path, campo, cb, filtro) {
       const f = () => cb([...colDe(path).entries()].map(([id, d]) => ({ id, ...structuredClone(d) }))
+        .filter(x => !filtro || x[filtro[0]] === filtro[2])
         .sort((a, b) => String(a[campo] instanceof Date ? a[campo].getTime() : a[campo]).localeCompare(String(b[campo] instanceof Date ? b[campo].getTime() : b[campo]), undefined, { numeric: true })));
       watchers.add(f); f(); return () => watchers.delete(f);
     },
@@ -206,10 +223,14 @@ function backendDemo() {
   const hace = h => new Date(Date.now() - h * 3600e3);
   colDe('usuarios').set('demo-uid', { email: SUPERADMIN_EMAIL, nombre: 'Rodrigo Briones', rol: 'superadmin', activo: true });
   colDe('usuarios').set('u2', { email: 'gerente@ejemplo.cl', nombre: 'Gerente General', rol: 'gerente', activo: true });
-  colDe('usuarios').set('u3', { email: 'admin.campo@ejemplo.cl', nombre: 'Administrador de Campo', rol: 'administrador', activo: true });
+  colDe('usuarios').set('u3', { email: 'admin.campo@ejemplo.cl', nombre: 'Administrador de Campo', rol: 'administrador', activo: true, areas: ['agricola'] });
+  colDe('usuarios').set('u5', { email: 'jefe.forestal@ejemplo.cl', nombre: 'Jefe Forestal', rol: 'administrador', activo: true, areas: ['forestal', 'transportes'] });
   colDe('usuarios').set('u4', { email: 'nuevo@ejemplo.cl', nombre: 'Usuario nuevo', rol: 'pendiente', activo: false });
   const resp = [['r1', 'Juan Pérez', 'Capataz cerezos'], ['r2', 'Pedro Soto', 'Encargado de riego'], ['r3', 'María González', 'Jefa de huerto'], ['r4', 'Luis Contreras', 'Tractorista']];
-  resp.forEach(([id, nombre, cargo]) => colDe('responsables').set(id, { nombre, cargo, activo: true }));
+  resp.forEach(([id, nombre, cargo]) => colDe('responsables').set(id, { nombre, cargo, activo: true, area: 'agricola' }));
+  const respOtros = [['r5', 'Carlos Muñoz', 'Jefe de faena', 'forestal'], ['r6', 'Jorge Riquelme', 'Brigadista', 'forestal'], ['r7', 'Hugo Sandoval', 'Mecánico', 'transportes'], ['r8', 'Patricio Lagos', 'Conductor', 'transportes']];
+  respOtros.forEach(([id, nombre, cargo, area]) => colDe('responsables').set(id, { nombre, cargo, activo: true, area }));
+  resp.push(...respOtros);
   const T = [
     ['t1', 'Poda de formación cuarteles 1 al 4', 'Cerezos 2024', 'Poda', 'Cuarteles 1-4', 'r3', 'alta', d(-12), d(-2), 'en_avance', 60],
     ['t2', 'Aplicación de fungicida post cosecha', 'Cerezos 2018', 'Aplicación fitosanitaria', 'Todo el huerto', 'r1', 'alta', d(-3), d(2), 'pendiente', 0],
@@ -218,11 +239,17 @@ function backendDemo() {
     ['t5', 'Control de malezas sobre hilera', 'Cerezos 2024', 'Control de malezas', 'Cuarteles 5-8', 'r1', 'media', d(1), d(9), 'pendiente', 0],
     ['t6', 'Monitoreo de trips y pulgón', 'Cerezos 2018', 'Monitoreo de plagas', '', 'r3', 'baja', d(-10), d(-6), 'finalizada', 100],
     ['t7', 'Riego por surco maíz', 'Maíz', 'Riego', 'Potrero 1 y 2', 'r2', 'media', d(0), d(6), 'pendiente', 0],
-    ['t8', 'Mantención tractor New Holland', 'Maíz', 'Mantención de maquinaria', 'Taller', 'r4', 'baja', d(-4), d(-3), 'en_avance', 80]
+    ['t8', 'Mantención tractor New Holland', 'Maíz', 'Mantención de maquinaria', 'Taller', 'r4', 'baja', d(-4), d(-3), 'en_avance', 80],
+    ['f1', 'Plantación pino radiata', 'Predio principal', 'Plantación', 'Rodal 12', 'r5', 'alta', d(-5), d(10), 'en_avance', 40, 'forestal'],
+    ['f2', 'Limpieza de cortafuegos', 'Predio principal', 'Cortafuegos y prevención de incendios', 'Deslinde norte', 'r6', 'alta', d(-8), d(-1), 'en_avance', 70, 'forestal'],
+    ['f3', 'Mantención camino interior', 'Predio principal', 'Construcción y mantención de caminos', 'Camino a rodal 8', 'r5', 'media', d(0), d(14), 'pendiente', 0, 'forestal'],
+    ['v1', 'Mantención 10.000 km', 'Camiones', 'Mantención preventiva', 'Camión AB-CD-12', 'r7', 'alta', d(-2), d(1), 'en_avance', 50, 'transportes'],
+    ['v2', 'Revisión técnica', 'Camiones', 'Revisión técnica', 'Camión GH-JK-34', 'r8', 'media', d(1), d(5), 'pendiente', 0, 'transportes'],
+    ['v3', 'Cambio de neumáticos traseros', 'Vehículos livianos', 'Cambio de neumáticos', 'Camioneta LM-NP-56', 'r7', 'baja', d(-6), d(-2), 'ejecutada', 100, 'transportes']
   ];
-  T.forEach(([id, titulo, sector, labor, cuartel, rid, prioridad, fechaInicio, fechaLimite, estado, avance]) => {
+  T.forEach(([id, titulo, sector, labor, cuartel, rid, prioridad, fechaInicio, fechaLimite, estado, avance, area = 'agricola']) => {
     const r = resp.find(x => x[0] === rid);
-    const t = { titulo, sector, labor, cuartel, responsableId: rid, responsableNombre: r[1], prioridad, fechaInicio, fechaLimite, estado, avance, descripcion: '', creadoPor: { uid: 'demo-uid', nombre: 'Rodrigo Briones' }, creadoEn: hace(240), actualizadoEn: hace(5) };
+    const t = { area, titulo, sector, labor, cuartel, responsableId: rid, responsableNombre: r[1], prioridad, fechaInicio, fechaLimite, estado, avance, descripcion: '', creadoPor: { uid: 'demo-uid', nombre: 'Rodrigo Briones' }, creadoEn: hace(240), actualizadoEn: hace(5) };
     if (estado === 'ejecutada' || estado === 'finalizada') t.ejecutadaEn = hace(estado === 'ejecutada' ? 20 : 130);
     if (estado === 'finalizada') { t.finalizadaEn = hace(100); t.finalizadaPor = 'Gerente General'; }
     colDe('tareas').set(id, t);
@@ -234,6 +261,7 @@ function backendDemo() {
     }
   });
   Object.assign(colDe('tareas').get('t4'), { medicion: 'cantidad', unidad: 'ha', cantidadTotal: 12, cantidadEjecutada: 4.2 });
+  Object.assign(colDe('tareas').get('f1'), { medicion: 'cantidad', unidad: 'ha', cantidadTotal: 35, cantidadEjecutada: 14 });
   Object.assign(colDe('tareas').get('t5'), { medicion: 'cantidad', unidad: 'plantas', cantidadTotal: 3200, cantidadEjecutada: 0 });
   colDe('tareas').get('t1').descripcion = 'Dejar 3 a 4 ramas madre por planta. Retirar chupones y ramas mal ubicadas. Sellar cortes mayores a 2 cm.';
   return B;
@@ -249,13 +277,17 @@ function pararDatos() {
 function iniciarDatos() {
   pararDatos();
   const B = state.B;
-  state.datosRol = rol();
-  state.unsubs.push(B.watchCol('tareas', 'fechaLimite', l => { state.tareas = l; render(); }));
-  state.unsubs.push(B.watchCol('responsables', 'nombre', l => { state.responsables = l; render(); }));
-  state.unsubs.push(B.watchDoc('config/catalogos', d => {
+  const area = state.area;
+  state.datosClave = `${rol()}|${area}`;
+  state.tareas = []; state.responsables = [];
+  state.catalogos = catalogosBase(area);
+  state.unsubs.push(B.watchCol('tareas', 'fechaLimite', l => { state.tareas = l; render(); }, ['area', '==', area]));
+  state.unsubs.push(B.watchCol('responsables', 'nombre', l => { state.responsables = l; render(); }, ['area', '==', area]));
+  state.unsubs.push(B.watchDoc(`config/${AREAS[area].catDoc}`, d => {
+    const base = catalogosBase(area);
     state.catalogos = {
-      sectores: d?.sectores?.length ? d.sectores : CATALOGOS_BASE.sectores,
-      labores: d?.labores?.length ? d.labores : CATALOGOS_BASE.labores
+      sectores: d?.sectores?.length ? d.sectores : base.sectores,
+      labores: d?.labores?.length ? d.labores : base.labores
     };
     render();
   }));
@@ -263,7 +295,39 @@ function iniciarDatos() {
   if (esSuper()) {
     state.unsubs.push(B.watchCol('usuarios', 'email', l => { state.usuarios = l; render(); }));
     state.unsubs.push(B.watchCol('invitaciones', 'email', l => { state.invitaciones = l; render(); }));
+    migrarAreas();
   }
+}
+
+// Las tareas y responsables creados antes de existir las áreas quedan en el área Agrícola
+async function migrarAreas() {
+  if (state.migrado || state.B.demo) return;
+  state.migrado = true;
+  try {
+    for (const c of ['tareas', 'responsables']) {
+      const sinArea = (await state.B.leerCol(c)).filter(x => !x.area);
+      for (let i = 0; i < sinArea.length; i += 400) {
+        await state.B.lote(sinArea.slice(i, i + 400).map(x => ({ op: 'update', path: `${c}/${x.id}`, data: { area: 'agricola' } })));
+      }
+    }
+  } catch (e) { console.warn('Migración de áreas', e); }
+}
+
+function elegirArea(a) {
+  if (!areasPermitidas().includes(a)) return;
+  state.area = a;
+  guardarArea(a);
+  state.filtros = { estado: 'activas', sector: '', responsable: '', q: '' };
+  iniciarDatos();
+  if (ruta().vista !== 'inicio') ir('#/inicio'); else render();
+}
+
+// Decide el área al cargar el perfil (o si cambiaron sus áreas)
+function resolverArea() {
+  const permitidas = areasPermitidas();
+  if (state.area && permitidas.includes(state.area)) return;
+  const g = areaGuardada();
+  state.area = g && permitidas.includes(g) ? g : (permitidas.length === 1 ? permitidas[0] : null);
 }
 
 function sincronizarComentarios(id) {
@@ -296,7 +360,7 @@ function crearTarea(data) {
   const cid = B.nuevoId(`tareas/${id}/comentarios`);
   const log = { tipo: 'estado', texto: 'Tarea creada', autorUid: yo().uid, autorNombre: yo().nombre, fecha: B.ahora() };
   B.lote([
-    { op: 'set', path: `tareas/${id}`, data: { ...data, estado: 'pendiente', avance: 0, creadoPor: yo(), creadoEn: B.ahora(), actualizadoEn: B.ahora(), ultimoComentario: { texto: log.texto, autorNombre: log.autorNombre, fecha: B.ahora() } } },
+    { op: 'set', path: `tareas/${id}`, data: { ...data, area: state.area, estado: 'pendiente', avance: 0, creadoPor: yo(), creadoEn: B.ahora(), actualizadoEn: B.ahora(), ultimoComentario: { texto: log.texto, autorNombre: log.autorNombre, fecha: B.ahora() } } },
     { op: 'set', path: `tareas/${id}/comentarios/${cid}`, data: log }
   ]).catch(fallo);
   return id;
@@ -362,7 +426,7 @@ function vistaLogin() {
       <div style="text-align:center;margin-top:8px"><button type="button" class="btn link" data-action="login-tab" data-tab="ingresar">Volver</button></div>
     </form>`;
   return `<div class="login"><div class="caja">
-    <div class="logo"><img src="icons/icon-192.png" alt=""><h1>Planner Agrícola</h1><p>La Cabaña · Cerezos y maíz</p></div>
+    <div class="logo"><img src="icons/icon-192.png" alt=""><h1>Planner La Cabaña</h1><p>Agrícola · Forestal · Transportes</p></div>
     ${tab !== 'recuperar' ? `<div class="tabs"><button class="${tab === 'ingresar' ? 'activo' : ''}" data-action="login-tab" data-tab="ingresar">Ingresar</button><button class="${tab === 'registro' ? 'activo' : ''}" data-action="login-tab" data-tab="registro">Crear cuenta</button></div>` : ''}
     ${msg}${form}
   </div></div>`;
@@ -374,6 +438,20 @@ function vistaPendiente() {
     <p>Hola <b>${esc(state.perfil?.nombre || '')}</b>. Tu cuenta (${esc(state.user.email)}) fue creada y está esperando que el Super administrador le asigne un perfil.</p>
     <p class="ayuda">Esta pantalla se actualiza sola cuando te den acceso.</p>
     <button class="btn sec" data-action="salir">Cerrar sesión</button>
+  </div></div>`;
+}
+
+function vistaSelectorArea() {
+  const permitidas = areasPermitidas();
+  return `<div class="login selector-area"><div class="caja">
+    <div class="logo"><img src="icons/icon-192.png" alt=""><h1>Hola, ${esc((state.perfil?.nombre || '').split(' ')[0])}</h1><p>¿En qué área vas a trabajar?</p></div>
+    <div class="areas-lista">${permitidas.map(a => {
+      const A = AREAS[a];
+      return `<button class="area-card" data-action="elegir-area" data-area="${a}" style="--c:${A.color}">
+        <span class="area-ic">${IC[a]}</span><span class="area-txt"><b>${A.nombre}</b><small>${A.sub}</small></span><span class="area-flecha">›</span>
+      </button>`;
+    }).join('')}</div>
+    <div style="text-align:center;margin-top:12px"><button class="btn link" data-action="salir">Cerrar sesión</button></div>
   </div></div>`;
 }
 
@@ -407,7 +485,7 @@ function vistaInicio() {
       <button class="kpi ambar" data-action="filtrar" data-estado="ejecutada"><div class="n">${ejec}</div><div class="t">Por finalizar</div></button>
       <button class="kpi verde" data-action="filtrar" data-estado="finalizada"><div class="n">${fin7}</div><div class="t">Finalizadas 7 días</div></button>
     </div>
-    <h2 class="seccion">Avance por sector</h2>
+    <h2 class="seccion">Avance por ${AREA().etCorto}</h2>
     <div class="caja">${sectores}</div>
     <h2 class="seccion">Atrasadas <span class="cuenta">${atr.length}</span></h2>
     ${listaTarjetas(atr, 'Sin tareas atrasadas 🎉')}
@@ -432,7 +510,7 @@ function vistaTareas() {
     <h1 class="titulo">Tareas</h1>
     <div class="chips">${chips.map(([k, t]) => `<button class="chip ${f.estado === k ? 'activo' : ''}" data-action="chip" data-estado="${k}">${t}</button>`).join('')}</div>
     <div class="filtros">
-      <select id="f-sector" data-filtro="sector"><option value="">Todos los sectores</option>${state.catalogos.sectores.map(s => `<option ${f.sector === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <select id="f-sector" data-filtro="sector"><option value="">${esc(AREA().etSectorPl)}: todos</option>${state.catalogos.sectores.map(s => `<option ${f.sector === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       <select id="f-resp" data-filtro="responsable"><option value="">Todos los responsables</option>${state.responsables.map(r => `<option value="${esc(r.id)}" ${f.responsable === r.id ? 'selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select>
       <input class="full" type="search" id="f-q" data-filtro="q" placeholder="Buscar tarea, labor, cuartel..." value="${esc(f.q)}">
     </div>
@@ -467,7 +545,7 @@ function vistaDetalle(id) {
         <div><small>Labor</small><b>${esc(t.labor || '-')}</b></div>
         <div><small>Inicio</small><b>${fmtFecha(t.fechaInicio)}</b></div>
         <div><small>Fecha límite</small><b class="${esAtrasada(t) ? 'rojo-txt' : ''}">${fmtFecha(t.fechaLimite)}</b></div>
-        <div><small>Cuartel / ubicación</small><b>${esc(t.cuartel || '-')}</b></div>
+        <div><small>${esc(AREA().etUbic)}</small><b>${esc(t.cuartel || '-')}</b></div>
         <div><small>Prioridad</small><b>${PRIORIDADES[t.prioridad] || '-'}</b></div>
         <div><small>Medición del avance</small><b>${porCantidad(t) ? `${fmtNum(t.cantidadTotal)} ${esc(t.unidad || '')}` : 'Porcentaje'}</b></div>
         ${ejecInfo}${finInfo}
@@ -525,14 +603,14 @@ function vistaFormulario(id) {
     <a class="volver" href="${editando ? `#/tarea/${encodeURIComponent(id)}` : '#/tareas'}">${IC.volver} ${editando ? 'Volver a la tarea' : 'Tareas'}</a>
     <h1 class="titulo">${editando ? 'Editar tarea' : 'Nueva tarea'}</h1>
     <form class="caja" data-form="tarea" data-id="${esc(id || '')}">
-      <label class="campo"><span>Tarea *</span><input type="text" name="titulo" id="t-titulo" required maxlength="140" value="${esc(t.titulo || '')}" placeholder="Ej: Poda de formación cuartel 3"></label>
+      <label class="campo"><span>Tarea *</span><input type="text" name="titulo" id="t-titulo" required maxlength="140" value="${esc(t.titulo || '')}" placeholder="${esc(AREA().phTitulo)}"></label>
       <div class="dos">
-        <label class="campo"><span>Sector / cultivo *</span><select name="sector" id="t-sector" required>
+        <label class="campo"><span>${esc(AREA().etSector)} *</span><select name="sector" id="t-sector" required>
           <option value="">Elegir...</option>${state.catalogos.sectores.map(s => `<option ${sel(s, t.sector)}>${esc(s)}</option>`).join('')}</select></label>
         <label class="campo"><span>Labor</span><select name="labor" id="t-labor">
           <option value="">Elegir...</option>${state.catalogos.labores.map(s => `<option ${sel(s, t.labor)}>${esc(s)}</option>`).join('')}</select></label>
       </div>
-      <label class="campo"><span>Cuartel / ubicación</span><input type="text" name="cuartel" id="t-cuartel" value="${esc(t.cuartel || '')}" placeholder="Ej: Cuarteles 1 al 4"></label>
+      <label class="campo"><span>${esc(AREA().etUbic)}</span><input type="text" name="cuartel" id="t-cuartel" value="${esc(t.cuartel || '')}" placeholder="${esc(AREA().phUbic)}"></label>
       <label class="campo"><span>Responsable de la ejecución *</span><select name="responsableId" id="t-resp" required data-change="resp">
         <option value="">Elegir...</option>
         ${respActivos.map(r => `<option value="${esc(r.id)}" ${sel(r.id, t.responsableId)}>${esc(r.nombre)}${r.cargo ? ' · ' + esc(r.cargo) : ''}</option>`).join('')}
@@ -605,8 +683,8 @@ function vistaRevision() {
 
 function vistaAdmin() {
   if (!esGerente()) return `<div class="caja vacio">Sin acceso</div>`;
-  const tabs = esSuper() ? [['usuarios', 'Usuarios'], ['responsables', 'Responsables'], ['catalogos', 'Sectores y labores'], ['reporte', 'Correo automático']]
-    : [['responsables', 'Responsables'], ['catalogos', 'Sectores y labores']];
+  const tabs = esSuper() ? [['usuarios', 'Usuarios'], ['responsables', 'Responsables'], ['catalogos', `${AREA().etSectorPl} y labores`], ['reporte', 'Correo automático']]
+    : [['responsables', 'Responsables'], ['catalogos', `${AREA().etSectorPl} y labores`]];
   if (!tabs.some(x => x[0] === state.adminTab)) state.adminTab = tabs[0][0];
   let cuerpo = '';
   const tab = state.adminTab;
@@ -619,13 +697,16 @@ function vistaAdmin() {
           <label class="campo"><span>Correo</span><input type="email" name="email" id="i-email" required></label>
           <div class="dos">
             <label class="campo"><span>Nombre</span><input type="text" name="nombre" id="i-nombre"></label>
-            <label class="campo"><span>Perfil</span><select name="rol" id="i-rol"><option value="administrador">Administrador</option><option value="gerente">Gerente</option><option value="superadmin">Super administrador</option></select></label>
+            <label class="campo"><span>Perfil</span><select name="rol" id="i-rol" data-change="inv-rol"><option value="administrador">Administrador</option><option value="gerente">Gerente</option><option value="superadmin">Super administrador</option></select></label>
           </div>
+          ${(document.getElementById('i-rol')?.value || 'administrador') === 'administrador' ? `<span class="lbl">Áreas habilitadas</span>
+          <div class="dias" style="margin-bottom:12px">${AREA_IDS.map(a => `<label class="dia"><input type="checkbox" name="area" value="${a}" id="i-area-${a}" ${a === state.area ? 'checked' : ''}><span>${AREAS[a].nombre}</span></label>`).join('')}</div>`
+          : '<p class="ayuda">Gerente y Super administrador tienen acceso a las tres áreas.</p>'}
           <button class="btn" type="submit">Invitar</button>
           <p class="ayuda">La persona crea su cuenta en la app con ese correo y entra directo con el perfil asignado.</p>
         </form>
         ${state.invitaciones.length ? `<h2 class="seccion">Invitaciones pendientes</h2>${state.invitaciones.map(i => `
-          <div class="usuario-fila"><div><b>${esc(i.nombre || i.email)}</b><small>${esc(i.email)} · ${ROLES[i.rol]}</small></div>
+          <div class="usuario-fila"><div><b>${esc(i.nombre || i.email)}</b><small>${esc(i.email)} · ${ROLES[i.rol]}${i.rol === 'administrador' ? ' · ' + (i.areas || ['agricola']).map(a => AREAS[a]?.nombre || a).join(', ') : ''}</small></div>
           <button class="btn sec peq" data-action="borrar-invitacion" data-id="${esc(i.id)}">Quitar</button></div>`).join('')}` : ''}
       </div>
       <div class="caja">
@@ -639,6 +720,8 @@ function vistaAdmin() {
               </select>
               <label class="switch"><input type="checkbox" data-change="activo" data-id="${esc(u.id)}" ${u.activo ? 'checked' : ''} ${u.id === state.user.uid ? 'disabled' : ''}>Activo</label>
             </div>
+            ${u.rol === 'administrador' ? `<div class="areas-user">${AREA_IDS.map(a => `<label class="switch"><input type="checkbox" data-change="user-area" data-id="${esc(u.id)}" data-area="${a}" ${(u.areas?.length ? u.areas : ['agricola']).includes(a) ? 'checked' : ''}>${AREAS[a].nombre}</label>`).join('')}</div>`
+              : (u.rol === 'gerente' || u.rol === 'superadmin') ? '<div class="areas-user"><small>Todas las áreas</small></div>' : ''}
           </div>`).join('')}
       </div>`;
   }
@@ -653,7 +736,7 @@ function vistaAdmin() {
             <label class="campo"><span>Cargo</span><input type="text" name="cargo" id="rs-cargo" placeholder="Ej: Capataz"></label>
           </div>
           <button class="btn" type="submit">Agregar</button>
-          <p class="ayuda">Los responsables no necesitan cuenta en la app. Son las personas a cargo de ejecutar cada tarea.</p>
+          <p class="ayuda">Responsables del área ${esc(AREA().nombre)}. No necesitan cuenta en la app: son las personas a cargo de ejecutar cada tarea.</p>
         </form>
       </div>
       <div class="caja">
@@ -668,10 +751,11 @@ function vistaAdmin() {
   if (tab === 'catalogos') {
     cuerpo = `
       <form class="caja" data-form="catalogos">
-        <label class="campo"><span>Sectores / cultivos (uno por línea)</span><textarea name="sectores" id="c-sectores" rows="5">${esc(state.catalogos.sectores.join('\n'))}</textarea></label>
+        <p class="ayuda" style="margin-top:0">Área ${esc(AREA().nombre)}. Cada área tiene sus propias listas.</p>
+        <label class="campo"><span>${esc(AREA().etSectorPl)} (uno por línea)</span><textarea name="sectores" id="c-sectores" rows="5">${esc(state.catalogos.sectores.join('\n'))}</textarea></label>
         <label class="campo"><span>Labores (una por línea)</span><textarea name="labores" id="c-labores" rows="10">${esc(state.catalogos.labores.join('\n'))}</textarea></label>
         <button class="btn" type="submit">Guardar</button>
-        <p class="ayuda">Si renombras un sector, las tareas antiguas mantienen el nombre anterior.</p>
+        <p class="ayuda">Si renombras un ${esc(AREA().etCorto)}, las tareas antiguas mantienen el nombre anterior.</p>
       </form>`;
   }
 
@@ -732,15 +816,16 @@ function shell(contenido, vista) {
     ${state.B.demo ? '<div class="demo-banner">Modo demo: datos de ejemplo que no se guardan. Configura Firebase para usar la app real.</div>' : ''}
     <header class="top">
       <button class="btn-icono menu-btn" data-action="menu" title="Menú" aria-label="Abrir menú">${IC.menu}</button>
-      <div class="marca"><small>La Cabaña</small><strong>Planner Agrícola</strong></div>
+      <div class="marca"><small>La Cabaña</small><strong>${esc(AREA().titulo)}</strong></div>
       <div class="usuario"><b>${esc(state.perfil.nombre)}</b>${ROLES[rol()]}</div>
     </header>
     <div class="lateral-fondo ${state.menuAbierto ? 'abierto' : ''}" data-action="cerrar-menu"></div>
     <aside class="lateral ${state.menuAbierto ? 'abierto' : ''}" aria-label="Menú principal">
       <div class="lateral-cab">
         <img src="icons/icon-192.png" alt="">
-        <div><strong>Planner Agrícola</strong><small>La Cabaña · Cerezos y maíz</small></div>
+        <div><strong>${esc(AREA().titulo)}</strong><small>La Cabaña · ${esc(AREA().sub)}</small></div>
       </div>
+      ${areasPermitidas().length > 1 ? `<button class="lateral-area" data-action="cambiar-area" style="--c:${AREA().color}"><span class="area-ic peq">${IC[state.area]}</span><span>Área ${esc(AREA().nombre)}</span><span class="cambiar">${IC.cambiar} Cambiar</span></button>` : ''}
       <a class="lateral-nueva" href="#/nueva" data-action="nueva">${IC.mas}<span>Nueva tarea</span></a>
       <nav>${nav.map(([k, t, i]) => `<a href="#/${k}" class="${activa === k ? 'activo' : ''}">${i}<span>${t}</span>${contador[k] || ''}</a>`).join('')}</nav>
       <div class="lateral-pie">
@@ -761,6 +846,7 @@ function vistaActual() {
     ? `<div class="login"><div class="caja" style="text-align:center"><h1 style="font-size:19px">No se pudo crear tu perfil</h1><p>Revisa tu conexión o avisa al Super administrador.</p><button class="btn sec" data-action="salir">Cerrar sesión</button></div></div>`
     : '<div class="cargando"><div class="spinner"></div>Preparando tu cuenta...</div>';
   if (!state.perfil.activo || state.perfil.rol === 'pendiente') return vistaPendiente();
+  if (!state.area) return vistaSelectorArea();
   const { vista, id } = ruta();
   if (vista !== 'tarea') sincronizarComentarios(null);
   let c;
@@ -836,6 +922,8 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'menu': state.menuAbierto = true; render(); break;
+    case 'elegir-area': elegirArea(el.dataset.area); break;
+    case 'cambiar-area': state.menuAbierto = false; pararDatos(); state.datosClave = null; state.area = null; guardarArea(null); render(); break;
     case 'cerrar-menu': state.menuAbierto = false; render(); break;
 
     case 'avance': {
@@ -925,10 +1013,12 @@ document.addEventListener('click', async e => {
       const cfgR = state.reporteCfg || {};
       const progR = normalizarProgramacion(cfgR);
       const ult = toDate(cfgR.ultimoEnvioAuto)?.getTime();
-      const r = generarReporte(state.tareas, {
+      let todas = state.tareas;
+      try { todas = await state.B.leerCol('tareas'); } catch (e) { /* usa el área actual */ }
+      const r = generarReporte(todas, {
         appUrl: location.origin + location.pathname.replace(/index\.html$/, '').replace(/\/$/, ''),
         desdeMs: ult && Date.now() - ult < 8 * 864e5 ? ult : Date.now() - (progR.dias.length >= 5 ? 1 : 7) * 864e5,
-        titulo: progR.dias.length >= 5 ? 'Reporte diario de tareas agrícolas' : 'Reporte de tareas agrícolas',
+        titulo: progR.dias.length >= 5 ? 'Reporte diario de tareas' : 'Reporte de tareas',
         descripcionEnvio: describirProgramacion(progR)
       });
       state.modal = { titulo: r.asunto, html: r.html };
@@ -959,6 +1049,14 @@ document.addEventListener('change', e => {
   if (k === 'medicion') { state.formMedicion = el.value; render(); }
   if (k === 'rol') state.B.update(`usuarios/${el.dataset.id}`, { rol: el.value, activo: el.value !== 'pendiente' }).then(() => toast('Perfil actualizado')).catch(fallo);
   if (k === 'activo') state.B.update(`usuarios/${el.dataset.id}`, { activo: el.checked }).catch(fallo);
+  if (k === 'user-area') {
+    const u = state.usuarios.find(x => x.id === el.dataset.id);
+    const actuales = new Set((u?.areas?.length ? u.areas : ['agricola']).filter(x => AREAS[x]));
+    if (el.checked) actuales.add(el.dataset.area); else actuales.delete(el.dataset.area);
+    if (!actuales.size) { el.checked = true; return toast('El usuario debe tener al menos un área', true); }
+    state.B.update(`usuarios/${el.dataset.id}`, { areas: AREA_IDS.filter(x => actuales.has(x)) }).then(() => toast('Áreas actualizadas')).catch(fallo);
+  }
+  if (k === 'inv-rol') render();
   if (k === 'resp-activo') state.B.update(`responsables/${el.dataset.id}`, { activo: el.checked }).catch(fallo);
 });
 
@@ -993,7 +1091,7 @@ document.addEventListener('submit', async e => {
         const nombre = (fd.respNombre || '').trim();
         if (!nombre) return toast('Escribe el nombre del responsable', true);
         responsableId = B.nuevoId('responsables');
-        B.set(`responsables/${responsableId}`, { nombre, cargo: (fd.respCargo || '').trim(), activo: true }).catch(fallo);
+        B.set(`responsables/${responsableId}`, { nombre, cargo: (fd.respCargo || '').trim(), activo: true, area: state.area }).catch(fallo);
         responsableNombre = nombre;
       } else {
         responsableNombre = state.responsables.find(r => r.id === responsableId)?.nombre || '';
@@ -1042,19 +1140,21 @@ document.addEventListener('submit', async e => {
       }
     } else if (tipo === 'invitar') {
       const email = fd.email.trim().toLowerCase();
-      await B.set(`invitaciones/${email}`, { email, nombre: (fd.nombre || '').trim(), rol: fd.rol, creadoEn: B.ahora() });
+      const areasInv = fd.rol === 'administrador' ? [...form.querySelectorAll('input[name=area]:checked')].map(x => x.value) : [...AREA_IDS];
+      if (!areasInv.length) return toast('Elige al menos un área para el administrador', true);
+      await B.set(`invitaciones/${email}`, { email, nombre: (fd.nombre || '').trim(), rol: fd.rol, areas: areasInv, creadoEn: B.ahora() });
       form.reset();
       toast('Invitación registrada. Avísale que cree su cuenta con ese correo.');
     } else if (tipo === 'responsable') {
       const id = B.nuevoId('responsables');
-      B.set(`responsables/${id}`, { nombre: fd.nombre.trim(), cargo: (fd.cargo || '').trim(), activo: true }).catch(fallo);
+      B.set(`responsables/${id}`, { nombre: fd.nombre.trim(), cargo: (fd.cargo || '').trim(), activo: true, area: state.area }).catch(fallo);
       form.reset();
       toast('Responsable agregado');
     } else if (tipo === 'catalogos') {
       const lineas = s => [...new Set(String(s || '').split('\n').map(x => x.trim()).filter(Boolean))];
       const sectores = lineas(fd.sectores), labores = lineas(fd.labores);
-      if (!sectores.length) return toast('Debe haber al menos un sector', true);
-      await B.set('config/catalogos', { sectores, labores });
+      if (!sectores.length) return toast(`Debe haber al menos un ${AREA().etCorto}`, true);
+      await B.set(`config/${AREA().catDoc}`, { sectores, labores });
       toast('Catálogos guardados');
     } else if (tipo === 'reporte') {
       const destinatarios = [...new Set(String(fd.destinatarios || '').split(/[\n,;]/).map(x => x.trim().toLowerCase()).filter(x => /\S+@\S+\.\S+/.test(x)))];
@@ -1114,7 +1214,9 @@ async function iniciar() {
   state.B.onUser(async user => {
     if (state.perfilUnsub) { state.perfilUnsub(); state.perfilUnsub = null; }
     pararDatos();
-    state.datosRol = null;
+    state.datosClave = null;
+    state.area = null;
+    state.migrado = false;
     state.user = user;
     state.perfil = null;
     state.perfilListo = false;
@@ -1129,8 +1231,11 @@ async function iniciar() {
       state.perfil = p;
       state.perfilListo = true;
       const activo = p && p.activo && p.rol !== 'pendiente';
-      if (activo && state.datosRol !== p.rol) iniciarDatos();
-      if (!activo) { pararDatos(); state.datosRol = null; }
+      if (activo) {
+        resolverArea();
+        if (state.area && state.datosClave !== `${p.rol}|${state.area}`) iniciarDatos();
+        if (!state.area) { pararDatos(); state.datosClave = null; }
+      } else { pararDatos(); state.datosClave = null; }
       render();
     });
   });

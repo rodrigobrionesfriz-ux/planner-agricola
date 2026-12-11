@@ -89,6 +89,20 @@ export default async function handler(req, res) {
   try {
     const cfgSnap = await cfgRef.get();
     const cfg = cfgSnap.exists ? cfgSnap.data() : {};
+
+    // Migración única: tareas y responsables creados antes de las áreas pasan al área Agrícola
+    if (!cfg.migracionAreas) {
+      for (const c of ['tareas', 'responsables']) {
+        const sn = await db.collection(c).get();
+        const sinArea = sn.docs.filter(d => !d.data().area);
+        for (let i = 0; i < sinArea.length; i += 400) {
+          const b = db.batch();
+          sinArea.slice(i, i + 400).forEach(d => b.update(d.ref, { area: 'agricola' }));
+          await b.commit();
+        }
+      }
+      await cfgRef.set({ migracionAreas: true }, { merge: true });
+    }
     const prog = normalizarProgramacion(cfg);
 
     if (automatico) {
@@ -123,7 +137,7 @@ export default async function handler(req, res) {
     const { asunto, html, resumen } = generarReporte(tareas, {
       appUrl,
       desdeMs,
-      titulo: prog.dias.length >= 5 ? 'Reporte diario de tareas agrícolas' : 'Reporte de tareas agrícolas',
+      titulo: prog.dias.length >= 5 ? 'Reporte diario de tareas' : 'Reporte de tareas',
       descripcionEnvio: describirProgramacion(prog)
     });
 
