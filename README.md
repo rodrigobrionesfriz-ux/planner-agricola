@@ -14,6 +14,9 @@ PWA multiusuario para planificar y hacer seguimiento de las tareas agrícolas de
 
 Stack: HTML/CSS/JS sin compilación · Firebase Auth + Firestore (plan gratis Spark) · Vercel (hosting + cron + función de correo) · GitHub.
 
+## Áreas
+La app tiene tres áreas: **Agrícola** (cerezos y maíz), **Forestal** (predios y rodales) y **Transportes** (camiones y maquinaria). Cada área tiene sus propias tareas, responsables, sectores y labores. Gerente y Super administrador tienen las tres y eligen una al entrar (se cambia desde el menú lateral). Cada Administrador tiene las áreas que le asigne el Super administrador en Administración > Usuarios. El correo de reporte incluye un resumen y el detalle de las tres áreas.
+
 ## Perfiles
 
 | Perfil | Puede |
